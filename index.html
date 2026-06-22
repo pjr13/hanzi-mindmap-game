@@ -1,0 +1,813 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>🧩 漢字心智圖探險</title>
+<script src="https://unpkg.com/cytoscape@3.28.1/dist/cytoscape.min.js"></script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    font-family: "PingFang TC", "Microsoft JhengHei", "Noto Sans TC", sans-serif;
+    background: #faf8f2;
+    color: #333;
+    display: flex;
+    flex-direction: column;
+    height: 100dvh;
+    overflow: hidden;
+  }
+
+  /* ── Header ── */
+  header {
+    background: linear-gradient(135deg, #3b6ea5, #2a5490);
+    color: #fff;
+    padding: 10px 14px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    box-shadow: 0 2px 8px rgba(0,0,0,.25);
+    flex-shrink: 0;
+  }
+  header h1 { font-size: 18px; margin: 0 4px 0 0; white-space: nowrap; }
+
+  select {
+    font-size: 15px;
+    padding: 5px 8px;
+    border-radius: 8px;
+    border: none;
+    background: rgba(255,255,255,.2);
+    color: #fff;
+    cursor: pointer;
+  }
+  select option { color: #333; background: #fff; }
+
+  #score {
+    margin-left: auto;
+    font-size: 18px;
+    font-weight: bold;
+    background: rgba(255,255,255,.15);
+    padding: 4px 12px;
+    border-radius: 20px;
+    white-space: nowrap;
+  }
+
+  /* ── Tab bar ── */
+  #tabs {
+    display: flex;
+    background: #e8e3d8;
+    flex-shrink: 0;
+  }
+  .tab {
+    flex: 1;
+    padding: 10px 0;
+    text-align: center;
+    font-size: 15px;
+    cursor: pointer;
+    border: none;
+    background: transparent;
+    color: #666;
+    transition: all .2s;
+    font-family: inherit;
+  }
+  .tab.active {
+    background: #fff;
+    color: #3b6ea5;
+    font-weight: bold;
+    border-bottom: 3px solid #3b6ea5;
+  }
+
+  /* ── Mindmap area ── */
+  #cy {
+    flex: 1;
+    min-height: 0;
+    width: 100%;
+    background: #fff;
+  }
+
+  /* ── Info / game panel ── */
+  #panel {
+    background: #fff;
+    border-top: 2px solid #e8e3d8;
+    padding: 12px 16px;
+    min-height: 110px;
+    max-height: 200px;
+    overflow-y: auto;
+    flex-shrink: 0;
+    font-size: 16px;
+    line-height: 1.6;
+  }
+
+  /* ── Quiz input screen ── */
+  #quizInput {
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    padding: 24px 16px;
+    background: #fff;
+    border-top: 2px solid #e8e3d8;
+    flex-shrink: 0;
+  }
+  #quizInput.show { display: flex; }
+  #quizInput label { font-size: 17px; color: #555; }
+  #quizCharInput {
+    font-size: 52px;
+    width: 80px;
+    height: 80px;
+    text-align: center;
+    border: 3px solid #3b6ea5;
+    border-radius: 16px;
+    outline: none;
+    font-family: "PingFang TC", "Microsoft JhengHei", sans-serif;
+    color: #e8743b;
+    caret-color: #3b6ea5;
+  }
+  #quizCharInput:focus { box-shadow: 0 0 0 3px rgba(59,110,165,.25); }
+  #quizStartBtn {
+    padding: 10px 32px;
+    font-size: 17px;
+    font-family: inherit;
+    background: #3b6ea5;
+    color: #fff;
+    border: none;
+    border-radius: 20px;
+    cursor: pointer;
+    font-weight: bold;
+  }
+  #quizStartBtn:hover { background: #2a5490; }
+  #quizInputHint { font-size: 13px; color: #999; }
+
+  #quizModeToggle { display: flex; gap: 10px; }
+  .qmode-btn {
+    flex: 1;
+    padding: 8px 20px;
+    font-size: 16px;
+    font-family: inherit;
+    border: 2px solid #3b6ea5;
+    border-radius: 20px;
+    background: #fff;
+    color: #3b6ea5;
+    cursor: pointer;
+    font-weight: bold;
+    transition: all .15s;
+  }
+  .qmode-btn.active {
+    background: #3b6ea5;
+    color: #fff;
+  }
+
+  /* ── Pill buttons ── */
+  .pill {
+    display: inline-block;
+    background: #f0ede4;
+    border: 2px solid #ccc;
+    border-radius: 20px;
+    padding: 6px 14px;
+    margin: 4px;
+    cursor: pointer;
+    font-size: 20px;
+    transition: all .15s;
+    user-select: none;
+  }
+  .pill:hover { transform: scale(1.1); border-color: #3b6ea5; }
+  .pill.ok  { border-color: #4caf50; background: #e8f5e9; color: #2e7d32; }
+  .pill.no  { border-color: #e57373; background: #ffebee; color: #c62828; }
+  .pill.used { opacity: .45; cursor: default; pointer-events: none; }
+
+  /* ── Next question button ── */
+  #nextBtn {
+    display: none;
+    margin-top: 10px;
+    padding: 8px 24px;
+    font-size: 16px;
+    font-family: inherit;
+    background: #ffcc4d;
+    border: none;
+    border-radius: 20px;
+    cursor: pointer;
+    font-weight: bold;
+    width: 100%;
+  }
+  #nextBtn:hover { background: #ffc107; }
+
+  /* ── Card info ── */
+  .char-card {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+  .char-big {
+    font-size: 52px;
+    line-height: 1;
+    color: #e8743b;
+    flex-shrink: 0;
+  }
+  .char-info { font-size: 15px; line-height: 1.8; }
+  .char-info .zhuyin { font-size: 18px; color: #3b6ea5; font-weight: bold; }
+  .char-info .def { color: #555; }
+  .char-info .meta { color: #888; font-size: 13px; }
+
+  /* ── Progress bar ── */
+  #progressWrap {
+    height: 6px;
+    background: #e0dbd0;
+    flex-shrink: 0;
+  }
+  #progressBar {
+    height: 100%;
+    background: #4caf50;
+    transition: width .4s;
+    width: 0%;
+  }
+
+  /* ── Toast ── */
+  #toast {
+    position: fixed;
+    bottom: 220px;
+    left: 50%;
+    transform: translateX(-50%) translateY(20px);
+    background: rgba(0,0,0,.75);
+    color: #fff;
+    padding: 8px 20px;
+    border-radius: 20px;
+    font-size: 16px;
+    opacity: 0;
+    transition: all .3s;
+    pointer-events: none;
+    white-space: nowrap;
+  }
+  #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  /* ── Empty state ── */
+  .empty { color: #999; text-align: center; padding: 16px; }
+
+  @media (max-width: 480px) {
+    header h1 { font-size: 15px; }
+    select { font-size: 13px; padding: 4px 6px; }
+    .char-big { font-size: 40px; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>🧩 漢字心智圖探險</h1>
+  <select id="mode">
+    <option value="byRadical">同部首</option>
+    <option value="byComponent">同部件</option>
+  </select>
+  <select id="grade">
+    <option value="all">全部年級</option>
+    <option value="low">低年級（一、二）</option>
+    <option value="mid">中年級（三、四）</option>
+    <option value="high">高年級（五、六）</option>
+    <option value="1">一年級</option>
+    <option value="2">二年級</option>
+    <option value="3">三年級</option>
+    <option value="4">四年級</option>
+    <option value="5">五年級</option>
+    <option value="6">六年級</option>
+  </select>
+  <select id="center"></select>
+  <span id="score">⭐ 0</span>
+  <button onclick="resetScore()" style="font-size:12px;padding:2px 8px;margin-left:4px;border:1px solid #ccc;border-radius:6px;background:#fff;cursor:pointer;color:#888">重置</button>
+</header>
+
+<div id="progressWrap"><div id="progressBar"></div></div>
+
+<div id="tabs">
+  <button class="tab active" data-play="explore">🔍 自由探索</button>
+  <button class="tab" data-play="connect">🔗 連連看</button>
+  <button class="tab" data-play="quiz">❓ 選擇題</button>
+</div>
+
+<div id="cy"></div>
+
+<!-- 選擇題：輸入字的畫面 -->
+<div id="quizInput">
+  <label>輸入一個你學過的字</label>
+  <input id="quizCharInput" maxlength="1" autocomplete="off" inputmode="text" placeholder="字">
+  <div id="quizModeToggle">
+    <button class="qmode-btn active" data-mode="byRadical" onclick="selectQuizMode(this)">同部首</button>
+    <button class="qmode-btn" data-mode="byComponent" onclick="selectQuizMode(this)">同部件</button>
+  </div>
+  <button id="quizStartBtn" onclick="startQuizFromInput()">開始出題 ▶</button>
+  <span id="quizInputHint"></span>
+</div>
+
+<div id="panel">
+  <div id="panelContent">點一個字，看看它的注音和意思吧！</div>
+  <button id="nextBtn" onclick="nextQuestion()">下一題 ▶</button>
+  <button id="exitQuizBtn" onclick="showQuizInputScreen()" style="display:none">✕ 跳出</button>
+</div>
+
+<div id="toast"></div>
+
+<script>
+// ── 範例資料（data.json 讀不到時使用）──
+let DATA = {
+  chars: {
+    "白":{radical:"白",strokes:5,zhuyin:"ㄅㄞˊ",def:"像霜雪般的顏色",components:["白"],grades:[1]},
+    "百":{radical:"白",strokes:6,zhuyin:"ㄅㄞˇ",def:"十的十倍",components:["一","白"],grades:[1]},
+    "的":{radical:"白",strokes:8,zhuyin:"ㄉㄜ˙",def:"結構助詞",components:["白","勺"],grades:[1]},
+    "柏":{radical:"木",strokes:9,zhuyin:"ㄅㄛˊ",def:"一種常綠喬木",components:["木","白"],grades:[2]},
+    "皓":{radical:"白",strokes:12,zhuyin:"ㄏㄠˋ",def:"潔白光明",components:["白","告"],grades:[2]},
+    "拍":{radical:"手",strokes:8,zhuyin:"ㄆㄞ",def:"用手輕打",components:["手","白"],grades:[2]},
+    "泡":{radical:"水",strokes:8,zhuyin:"ㄆㄠˋ",def:"液體中的氣泡",components:["水","白"],grades:[2]},
+    "跑":{radical:"足",strokes:12,zhuyin:"ㄆㄠˇ",def:"快速移動",components:["足","包"],grades:[2]}
+  },
+  byRadical:{"白":["白","百","的","皓"],"木":["柏"],"手":["拍"],"水":["泡"],"足":["跑"]},
+  byComponent:{"白":["百","的","柏","皓","拍","泡"],"木":["柏"],"手":["拍"],"水":["泡"]},
+  byGrade:{"1":["白","百","的"],"2":["柏","皓","拍","泡","跑"]}
+};
+
+let score = 0;
+let currentPlay = "explore";
+let cy = null;
+let quizAnswer = "";
+let connectCorrect = new Set();
+let connectFound = 0;
+
+const $ = id => document.getElementById(id);
+
+// ── Toast ──
+function toast(msg, duration = 1500) {
+  const t = $("toast");
+  t.textContent = msg;
+  t.classList.add("show");
+  setTimeout(() => t.classList.remove("show"), duration);
+}
+
+// ── Score ──
+function addScore(n) {
+  score = Math.max(0, score + n);
+  $("score").textContent = "⭐ " + score;
+  if (n > 0) $("score").animate
+    ? $("score").animate([{transform:"scale(1.3)"},{transform:"scale(1)"}],{duration:300})
+    : null;
+}
+
+function resetScore() {
+  score = 0;
+  $("score").textContent = "⭐ 0";
+}
+
+// ── Grade filter ──
+const GRADE_GROUPS = { low: [1,2], mid: [3,4], high: [5,6] };
+
+function gradeOk(ch) {
+  const g = $("grade").value;
+  if (g === "all") return true;
+  const allowed = GRADE_GROUPS[g] ?? [+g];
+  return (DATA.chars[ch]?.grades || []).some(gr => allowed.includes(gr));
+}
+
+function gradeFilter(list) {
+  return list.filter(gradeOk);
+}
+
+// ── Center keys for current mode（只顯示在當前年級有 ≥1 個關聯字的中心）──
+function centerKeys() {
+  const mode = $("mode").value;
+  return Object.keys(DATA[mode] || {}).filter(center => {
+    const members = (DATA[mode][center] || []).filter(ch => ch !== center);
+    return gradeFilter(members).length >= 1;
+  });
+}
+
+function related(center) {
+  return gradeFilter(
+    (DATA[$("mode").value][center] || []).filter(ch => ch !== center)
+  );
+}
+
+// ── Populate center select ──
+function refreshCenters() {
+  const sel = $("center");
+  const prev = sel.value;
+  sel.innerHTML = "";
+  centerKeys().forEach(c => {
+    const o = document.createElement("option");
+    o.value = o.textContent = c;
+    sel.appendChild(o);
+  });
+  if ([...sel.options].some(o => o.value === prev)) sel.value = prev;
+}
+
+// ── Draw mindmap ──
+// decoys: 連連看時混入的無關字（約 20%，至少 1 個）
+function pickDecoys(center, correctSet, count) {
+  const pool = Object.keys(DATA.chars).filter(
+    ch => !correctSet.has(ch) && ch !== center && gradeOk(ch)
+  );
+  const shuffled = pool.sort(() => Math.random() - 0.5);
+  return shuffled.slice(0, count);
+}
+
+function drawMindmap(center, extraNodes = []) {
+  const rel = related(center);
+  const els = [{ data: { id: center, label: center, role: "center" } }];
+  rel.forEach(ch => {
+    els.push({ data: { id: ch, label: ch } });
+    els.push({ data: { source: center, target: ch } });
+  });
+  // 混入無關字（連連看用，quiz 不傳）
+  extraNodes.forEach(ch => {
+    if (!rel.includes(ch)) {
+      els.push({ data: { id: ch, label: ch, role: "decoy" } });
+      els.push({ data: { source: center, target: ch } });
+    }
+  });
+
+  if (cy) cy.destroy();
+  cy = cytoscape({
+    container: $("cy"),
+    elements: els,
+    layout: { name: "concentric", minNodeSpacing: 50, animate: true, animationDuration: 400 },
+    style: [
+      {
+        selector: "node",
+        style: {
+          "label": "data(label)",
+          "text-valign": "center",
+          "text-halign": "center",
+          "color": "#fff",
+          "background-color": "#7aa6c2",
+          "width": 52,
+          "height": 52,
+          "font-size": 26,
+          "text-outline-width": 1,
+          "text-outline-color": "rgba(0,0,0,.2)",
+          "border-width": 3,
+          "border-color": "rgba(255,255,255,.5)"
+        }
+      },
+      {
+        selector: 'node[role="center"]',
+        style: {
+          "background-color": "#e8743b",
+          "width": 72,
+          "height": 72,
+          "font-size": 36,
+          "border-color": "#fff",
+          "border-width": 4
+        }
+      },
+      {
+        selector: "node.correct",
+        style: { "background-color": "#4caf50", "border-color": "#fff" }
+      },
+      {
+        selector: "node.wrong",
+        style: { "background-color": "#e57373", "border-color": "#fff" }
+      },
+      {
+        selector: "edge",
+        style: {
+          "line-color": "#c8c0b0",
+          "width": 2,
+          "curve-style": "bezier"
+        }
+      }
+    ]
+  });
+
+  cy.on("tap", "node", e => {
+    const ch = e.target.id();
+    handleNodeTap(ch, e.target);
+  });
+}
+
+// ── Node tap handler (mode-aware) ──
+function handleNodeTap(ch, node) {
+  if (currentPlay === "explore") {
+    showCharCard(ch);
+  } else if (currentPlay === "connect") {
+    if (ch === $("center").value) { showCharCard(ch); return; }
+    if (connectCorrect.has(ch)) {
+      if (node.hasClass("correct")) return; // already found
+      node.addClass("correct");
+      connectFound++;
+      addScore(10);
+      toast("✅ 答對了！+10");
+      if (connectFound >= connectCorrect.size) {
+        $("panelContent").innerHTML = `<b>🎉 全找到了！共 ${connectCorrect.size} 個字，得 ${connectCorrect.size * 10} 分！</b>`;
+        $("nextBtn").style.display = "inline-block";
+      }
+    } else {
+      node.addClass("wrong");
+      addScore(-5);
+      toast("❌ 不對喔！-5");
+      setTimeout(() => node.removeClass("wrong"), 800);
+    }
+  }
+  // quiz: tapping node does nothing extra (pills handle it)
+}
+
+// ── Show character card ──
+function showCharCard(ch) {
+  const c = DATA.chars[ch];
+  if (!c) { $("panelContent").textContent = ch; return; }
+  $("panelContent").innerHTML = `
+    <div class="char-card">
+      <div class="char-big">${ch}</div>
+      <div class="char-info">
+        <div class="zhuyin">${c.zhuyin || "—"}</div>
+        <div class="def">${c.def || "—"}</div>
+        <div class="meta">部首：${c.radical || "—"}　筆畫：${c.strokes || "—"}　年級：${(c.grades||[]).join("、")}年級</div>
+      </div>
+    </div>`;
+}
+
+// ── Explore mode ──
+function startExplore(center) {
+  $("panelContent").textContent = "點一個字，看看它的注音和意思吧！";
+  $("nextBtn").style.display = "none";
+  $("progressBar").style.width = "0%";
+}
+
+// ── Connect mode ──
+let connectDecoys = [];
+
+function startConnect(center) {
+  const rel = related(center);
+  connectCorrect = new Set(rel);
+  connectFound = 0;
+
+  if (!rel.length) {
+    $("panelContent").innerHTML = '<p class="empty">這組沒有足夠的字，請換一個中心字。</p>';
+    return;
+  }
+
+  // 混入約 20% 無關字（至少 1 個，最多 rel.length 個）
+  const decoyCount = Math.max(1, Math.round(rel.length * 0.25));
+  connectDecoys = pickDecoys(center, connectCorrect, decoyCount);
+
+  $("panelContent").innerHTML = `找出所有和「<b>${center}</b>」同${$("mode").value === "byRadical" ? "部首" : "部件"}的字（共 ${rel.length} 個），點心智圖裡的字來回答！`;
+  $("nextBtn").style.display = "none";
+  $("progressBar").style.width = "0%";
+}
+
+// ── Quiz mode ──
+let quizPool = [];
+let quizIndex = 0;
+
+function buildQuizPool(center) {
+  const rel = related(center);
+  const distractors = Object.keys(DATA.chars)
+    .filter(ch => !rel.includes(ch) && ch !== center)
+    .sort(() => Math.random() - 0.5)
+    .slice(0, rel.length * 3 + 6);
+  return rel.map(ans => {
+    const opts = [ans, ...distractors.sort(() => Math.random()-.5).slice(0,3)]
+      .sort(() => Math.random() - 0.5);
+    return { ans, opts };
+  });
+}
+
+// ── Quiz input screen ──
+function showQuizInputScreen() {
+  $("quizInput").classList.add("show");
+  $("panel").style.display = "none";
+  $("panelContent").innerHTML = "";
+  $("nextBtn").style.display = "none";
+  $("exitQuizBtn").style.display = "none";
+  $("quizInputHint").textContent = "";
+  $("quizCharInput").value = "";
+  $("quizCharInput").focus();
+  // 心智圖只畫空白（等待輸入）
+  if (cy) cy.destroy(), cy = null;
+  $("cy").innerHTML = "";
+}
+
+function startQuizFromInput() {
+  const ch = $("quizCharInput").value.trim();
+  const hint = $("quizInputHint");
+
+  if (!ch || !/[一-鿿]/.test(ch)) {
+    hint.textContent = "請輸入一個中文字！";
+    hint.style.color = "#e57373";
+    return;
+  }
+
+  // 在所有 byRadical / byComponent 裡找這個字的群組
+  const mode = quizInputMode;
+  const groups = DATA[mode];
+  const matchedGroups = Object.entries(groups).filter(([, members]) => members.includes(ch));
+
+  if (!matchedGroups.length) {
+    hint.textContent = `找不到「${ch}」的同${mode === "byRadical" ? "部首" : "部件"}群組，換一個字試試！`;
+    hint.style.color = "#e57373";
+    return;
+  }
+
+  // 取最大的群組（成員最多，題目最豐富）
+  const [centerKey, ] = matchedGroups.sort((a, b) => b[1].length - a[1].length)[0];
+
+  // 切換到題目畫面
+  $("quizInput").classList.remove("show");
+  $("panel").style.display = "";
+
+  // 用找到的 center key 啟動 quiz（心智圖以輸入字為視覺中心）
+  quizInputChar = ch;
+  drawMindmapCenterOnly(ch);
+  quizPool = buildQuizPoolForChar(ch, centerKey, quizInputMode);
+  quizIndex = 0;
+  if (!quizPool.length) {
+    $("panelContent").innerHTML = '<p class="empty">這組沒有足夠的字可以出題，換一個字試試！</p>';
+    return;
+  }
+  $("nextBtn").style.display = "none";
+  $("exitQuizBtn").style.display = "inline-block";
+  showQuizQuestion(ch);
+}
+
+let quizInputChar = "";
+let quizInputMode = "byRadical";
+
+function selectQuizMode(btn) {
+  document.querySelectorAll(".qmode-btn").forEach(b => b.classList.remove("active"));
+  btn.classList.add("active");
+  quizInputMode = btn.dataset.mode;
+}
+
+function buildQuizPoolForChar(inputChar, centerKey, mode) {
+  // 同群組的其他字（不含輸入字本身）當正確答案候選
+  const group = DATA[mode][centerKey] || [];
+  const correct = gradeFilter(group.filter(c => c !== inputChar));
+  // 抽干擾字
+  const distractors = Object.keys(DATA.chars)
+    .filter(c => !group.includes(c) && c !== inputChar && gradeOk(c))
+    .sort(() => Math.random() - 0.5)
+    .slice(0, correct.length * 3 + 6);
+  // 最多 10 題，隨機取
+  const pool = correct
+    .sort(() => Math.random() - 0.5)
+    .slice(0, 10)
+    .map(ans => {
+      const opts = [ans, ...distractors.sort(() => Math.random() - 0.5).slice(0, 3)]
+        .sort(() => Math.random() - 0.5);
+      return { ans, opts };
+    });
+  return pool;
+}
+
+function startQuiz(center) {
+  // 選擇題模式：顯示輸入畫面
+  showQuizInputScreen();
+}
+
+// 在心智圖動態加入一個節點（答對時才呼叫）
+function revealNodeOnMap(ch) {
+  if (!cy) return;
+  const center = quizInputChar || $("center").value;
+  if (cy.getElementById(ch).length) {
+    cy.getElementById(ch).addClass("correct");
+    return;
+  }
+  cy.add([
+    { data: { id: ch, label: ch } },
+    { data: { source: center, target: ch } }
+  ]);
+  cy.getElementById(ch).addClass("correct");
+  cy.layout({ name: "concentric", minNodeSpacing: 50, animate: true, animationDuration: 300 }).run();
+}
+
+function showQuizQuestion(center) {
+  if (quizIndex >= quizPool.length) {
+    $("panelContent").innerHTML = `🎊 這組全部答完了！`;
+    $("nextBtn").style.display = "none";
+    $("progressBar").style.width = "100%";
+    return;
+  }
+
+  const { ans, opts } = quizPool[quizIndex];
+  const modeLabel = quizInputMode === "byRadical" ? "部首" : "部件";
+  const progress = Math.round((quizIndex / quizPool.length) * 100);
+  $("progressBar").style.width = progress + "%";
+
+  $("panelContent").innerHTML =
+    `第 ${quizIndex + 1} / ${quizPool.length} 題：<br>` +
+    `下列哪個字和「<b>${center}</b>」同<b>${modeLabel}</b>？<br>` +
+    opts.map(ch => `<span class="pill" data-ch="${ch}">${ch}</span>`).join("") +
+    `<br>`;
+
+  quizAnswer = ans;
+  $("nextBtn").style.display = "none";
+
+  $("panelContent").querySelectorAll(".pill").forEach(p => {
+    p.onclick = () => {
+      $("panelContent").querySelectorAll(".pill").forEach(x => x.classList.add("used"));
+      if (p.dataset.ch === quizAnswer) {
+        p.className = "pill ok";
+        addScore(10);
+        toast("✅ 正確！+10");
+        revealNodeOnMap(quizAnswer);
+      } else {
+        p.className = "pill no";
+        $("panelContent").querySelector(`[data-ch="${quizAnswer}"]`)?.classList.replace("used","ok");
+        addScore(-5);
+        toast(`❌ 答案是「${quizAnswer}」-5`);
+        revealNodeOnMap(quizAnswer);
+      }
+      quizIndex++;
+      $("progressBar").style.width = Math.round((quizIndex / quizPool.length) * 100) + "%";
+      $("nextBtn").style.display = "inline-block";
+    };
+  });
+}
+
+function nextQuestion() {
+  if (currentPlay === "quiz") {
+    if (quizIndex >= quizPool.length) {
+      // 這組答完，回到輸入畫面
+      showQuizInputScreen();
+    } else {
+      cy?.nodes().removeClass("correct wrong");
+      showQuizQuestion(quizInputChar || $("center").value);
+    }
+  } else if (currentPlay === "connect") {
+    render();
+  }
+}
+
+// ── Main render ──
+function render() {
+  const center = $("center").value;
+  if (!center) return;
+
+  if (currentPlay === "connect") {
+    // 先初始化 connectCorrect，再算 decoy，最後畫圖
+    startConnect(center);
+    drawMindmap(center, connectDecoys);
+  } else if (currentPlay === "quiz") {
+    // 選擇題：只畫中心字，關聯字答對後才逐一出現
+    drawMindmapCenterOnly(center);
+    startQuiz(center);
+  } else {
+    drawMindmap(center);
+    startExplore(center);
+  }
+}
+
+// 選擇題用：只顯示中心節點
+function drawMindmapCenterOnly(center) {
+  if (cy) cy.destroy();
+  cy = cytoscape({
+    container: $("cy"),
+    elements: [{ data: { id: center, label: center, role: "center" } }],
+    layout: { name: "grid" },
+    style: [
+      { selector: "node", style: { "label": "data(label)", "text-valign": "center", "color": "#fff", "background-color": "#7aa6c2", "width": 52, "height": 52, "font-size": 26, "text-outline-width": 1, "text-outline-color": "rgba(0,0,0,.2)", "border-width": 3, "border-color": "rgba(255,255,255,.5)" } },
+      { selector: 'node[role="center"]', style: { "background-color": "#e8743b", "width": 72, "height": 72, "font-size": 36, "border-color": "#fff", "border-width": 4 } },
+      { selector: "node.correct", style: { "background-color": "#4caf50", "border-color": "#fff" } },
+      { selector: "node.wrong",   style: { "background-color": "#e57373", "border-color": "#fff" } },
+      { selector: "edge", style: { "line-color": "#c8c0b0", "width": 2, "curve-style": "bezier" } }
+    ]
+  });
+  cy.on("tap", "node", e => showCharCard(e.target.id()));
+}
+
+// Enter 鍵送出輸入
+document.addEventListener("DOMContentLoaded", () => {
+  $("quizCharInput")?.addEventListener("keydown", e => {
+    if (e.key === "Enter") startQuizFromInput();
+  });
+});
+
+// ── Event listeners ──
+["mode", "grade"].forEach(id =>
+  $(id).addEventListener("change", () => { refreshCenters(); render(); })
+);
+$("center").addEventListener("change", render);
+
+document.querySelectorAll(".tab").forEach(tab => {
+  tab.addEventListener("click", () => {
+    document.querySelectorAll(".tab").forEach(t => t.classList.remove("active"));
+    tab.classList.add("active");
+    currentPlay = tab.dataset.play;
+    render();
+  });
+});
+
+// ── Load real data, fallback to sample ──
+fetch("data.json")
+  .then(r => r.json())
+  .then(d => {
+    DATA = d;
+    refreshCenters();
+    render();
+    console.log("✅ data.json 載入成功");
+  })
+  .catch(() => {
+    console.warn("⚠️ 使用範例資料（找不到 data.json）");
+    refreshCenters();
+    render();
+  });
+</script>
+</body>
+</html>
