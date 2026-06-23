@@ -25,7 +25,42 @@ target = set(grades.keys())
 print(f"分級字表共 {len(target)} 字")
 
 # 2) 載入 IDS
-IDC = set("⿰⿱⿲⿳⿴⿵⿶⿷⿸⿹⿺⿻")
+IDC_BINARY  = set("⿰⿱⿴⿵⿶⿷⿸⿹⿺⿻")
+IDC_TERNARY = set("⿲⿳")
+IDC = IDC_BINARY | IDC_TERNARY
+
+def ids_direct_children(seq):
+    """Parse IDS string tree and return only DIRECT leaf children of the root operator.
+    e.g. ⿰氵⿱几口 → ['氵']  (⿱几口 is a sub-expression, not a leaf)
+         ⿸虍几    → ['虍','几']  (both are leaves)
+         ⿱木几    → ['木','几']  (both are leaves)
+    This prevents sub-expression characters from being falsely included."""
+    def consume(i):
+        if i >= len(seq):
+            return None, i
+        c = seq[i]
+        if c in IDC_BINARY:
+            _, i1 = consume(i + 1)
+            _, i2 = consume(i1)
+            return None, i2
+        elif c in IDC_TERNARY:
+            _, i1 = consume(i + 1)
+            _, i2 = consume(i1)
+            _, i3 = consume(i2)
+            return None, i3
+        else:
+            return c, i + 1
+
+    if not seq or seq[0] not in IDC:
+        return [c for c in seq if c not in IDC]
+    arity = 3 if seq[0] in IDC_TERNARY else 2
+    results, i = [], 1
+    for _ in range(arity):
+        char, i = consume(i)
+        if char:
+            results.append(char)
+    return results
+
 ids_raw = {}
 print("解析 IDS 部件資料...")
 for line in Path(IDS_FILE).read_text(encoding="utf-8").splitlines():
@@ -35,7 +70,9 @@ for line in Path(IDS_FILE).read_text(encoding="utf-8").splitlines():
     if len(parts) < 3:
         continue
     ch, seq = parts[1], parts[2]
-    ids_raw[ch] = [c for c in seq if c not in IDC and c != ch]
+    # Strip region tags like [GK] and pick first alternative
+    seq = re.sub(r"\[[A-Z]+\]", "", seq.split("\t")[0])
+    ids_raw[ch] = [c for c in ids_direct_children(seq) if c != ch]
 print(f"IDS 載入完成，共 {len(ids_raw)} 字")
 
 def decompose(ch, seen=None, depth=0):

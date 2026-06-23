@@ -597,7 +597,12 @@ function startQuizFromInput() {
   // 在所有 byRadical / byComponent 裡找這個字的群組
   const mode = quizInputMode;
   const groups = DATA[mode];
-  const matchedGroups = Object.entries(groups).filter(([, members]) => members.includes(ch));
+  // 1) 找字是某群組的成員
+  let matchedGroups = Object.entries(groups).filter(([, members]) => members.includes(ch));
+  // 2) 也支援字本身是群組的中心鍵（如"白"在byComponent是key）
+  if (!matchedGroups.length && groups[ch] && groups[ch].length >= 1) {
+    matchedGroups = [[ch, groups[ch]]];
+  }
 
   if (!matchedGroups.length) {
     hint.textContent = `找不到「${ch}」的同${mode === "byRadical" ? "部首" : "部件"}群組，換一個字試試！`;
@@ -790,6 +795,12 @@ document.querySelectorAll(".tab").forEach(tab => {
     document.querySelectorAll(".tab").forEach(t => t.classList.remove("active"));
     tab.classList.add("active");
     currentPlay = tab.dataset.play;
+    if (currentPlay !== "quiz") {
+      $("quizInput").classList.remove("show");
+      $("exitQuizBtn").style.display = "none";
+    } else {
+      showQuizInputScreen();
+    }
     render();
   });
 });
