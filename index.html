@@ -798,6 +798,7 @@ document.querySelectorAll(".tab").forEach(tab => {
     if (currentPlay !== "quiz") {
       $("quizInput").classList.remove("show");
       $("exitQuizBtn").style.display = "none";
+      $("panel").style.display = "";
     } else {
       showQuizInputScreen();
     }
